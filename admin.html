@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Namaz Admin</title>
+<style>
+body{font-family:sans-serif;margin:0;padding:16px;background:#111;color:#eee}
+button{padding:8px 14px;margin:4px 4px 0 0;border:0;border-radius:6px;background:#2e7d32;color:#fff;font-size:15px}
+button.no{background:#b71c1c}
+button.grey{background:#555}
+.card{background:#1e1e1e;padding:12px;margin:10px 0;border-radius:8px}
+textarea{width:100%;min-height:110px;box-sizing:border-box;background:#111;color:#eee;border:1px solid #444;border-radius:6px;padding:8px;font-size:15px}
+.small{color:#999;font-size:13px}
+</style>
+</head>
+<body>
+<h1>Namaz Admin</h1>
+<div id="app">Loading...</div>
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+import {getAuth,GoogleAuthProvider,signInWithPopup,signOut,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+import {getFirestore,doc,getDoc,setDoc,updateDoc,collection,query,where,onSnapshot,serverTimestamp} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+
+const app=initializeApp({
+ apiKey:"AIzaSyDJFzuIZNDAOKMq7BZR-6ORg40eCHoYpdM",
+ authDomain:"namaz-padho.firebaseapp.com",
+ projectId:"namaz-padho"
+});
+const OWNER="hafizqarizeeshanrazanoori@gmail.com";
+const auth=getAuth(app),db=getFirestore(app),$=document.getElementById("app");
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+let unsubs=[];
+
+window.login=()=>signInWithPopup(auth,new GoogleAuthProvider()).catch(e=>alert(e.message));
+window.logout=()=>signOut(auth);
+window.setAdmin=(id,status)=>updateDoc(doc(db,"admins",id),{status});
+window.review=(id,status)=>{
+ const a=document.getElementById("a_"+id).value.trim();
+ if(status==="approved"&&!a){alert("Pehle jawab likhein");return;}
+ updateDoc(doc(db,"questions",id),{status,answer:a,reviewedBy:auth.currentUser.email,reviewedAt:serverTimestamp()});
+};
+
+onAuthStateChanged(auth,async u=>{
+ unsubs.forEach(f=>f());unsubs=[];
+ if(!u){$.innerHTML='<button onclick="login()">Google se login karein</button>';return;}
+ const isOwner=u.email===OWNER;
+ let status="approved";
+ if(!isOwner){
+  const ref=doc(db,"admins",u.uid),s=await getDoc(ref);
+  if(!s.exists()){
+   await setDoc(ref,{email:u.email,name:u.displayName||"",status:"pending",createdAt:serverTimestamp()});
+   status="pending";
+  }else status=s.data().status;
+ }
+ const top=`<p class="small">${esc(u.email)} <button class="grey" onclick="logout()">Logout</button></p>`;
+ if(status!=="approved"){
+  $.innerHTML=top+(status==="rejected"?"<p>Aapki request reject ho gayi hai.</p>":"<p>Approval ka intezaar hai. Owner approve karein, phir page refresh karein.</p>");
+  return;
+ }
+ $.innerHTML=top+(isOwner?'<h2>Admin requests</h2><div id="adm"></div>':'')+'<h2>Pending sawal</h2><div id="q"></div>';
+ if(isOwner) unsubs.push(onSnapshot(query(collection(db,"admins"),where("status","==","pending")),s=>{
+  document.getElementById("adm").innerHTML=s.empty?"<p class='small'>Koi request nahi</p>":s.docs.map(d=>{const x=d.data();
+   return `<div class="card">${esc(x.name)}<br>${esc(x.email)}<br><button onclick="setAdmin('${d.id}','approved')">Approve</button><button class="no" onclick="setAdmin('${d.id}','rejected')">Reject</button></div>`}).join("");
+ }));
+ unsubs.push(onSnapshot(query(collection(db,"questions"),where("status","==","pending")),s=>{
+  document.getElementById("q").innerHTML=s.empty?"<p class='small'>Koi pending sawal nahi</p>":s.docs.map(d=>{const x=d.data();
+   return `<div class="card"><b>${esc(x.text)}</b><p class="small">Jawab niche likha hai, zaroorat ho to badlein</p><textarea id="a_${d.id}">${esc(x.answer||x.aiDraft)}</textarea><br><button onclick="review('${d.id}','approved')">Approve</button><button class="no" onclick="review('${d.id}','rejected')">Reject</button></div>`}).join("");
+ }));
+});
+</script>
+</body>
+</html>
