@@ -31,6 +31,23 @@ const OWNER="hafizqarizeeshanrazanoori@gmail.com";
 const auth=getAuth(app),db=getFirestore(app),$=document.getElementById("app");
 const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 let unsubs=[];
+ const WORKER="https://namazaii.hafizqarizeeshanrazanoori.workers.dev";
+const asked=new Set();
+window.ai=async(id)=>{
+ const el=()=>document.getElementById("a_"+id);
+ const q=document.getElementById("t_"+id).textContent;
+ const old=el().value;
+ el().value="AI jawab likh raha hai...";el().disabled=true;
+ try{
+  const token=await auth.currentUser.getIdToken();
+  const r=await fetch(WORKER,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({token,question:q})});
+  const d=await r.json();
+  if(!d.answer)throw new Error(d.error||"jawab nahi mila");
+  if(el())el().value=d.answer;
+  updateDoc(doc(db,"questions",id),{aiDraft:d.answer}).catch(()=>{});
+ }catch(e){if(el())el().value=old;alert("AI error: "+e.message);}
+ if(el())el().disabled=false;
+};
 
 window.login=()=>signInWithPopup(auth,new GoogleAuthProvider()).catch(e=>alert(e.message));
 window.logout=()=>signOut(auth);
@@ -61,7 +78,7 @@ onAuthStateChanged(auth,async u=>{
  $.innerHTML=top+(isOwner?'<h2>Admin requests</h2><div id="adm"></div>':'')+'<h2>Pending sawal</h2><div id="q"></div>';
  if(isOwner) unsubs.push(onSnapshot(query(collection(db,"admins"),where("status","==","pending")),s=>{
   document.getElementById("adm").innerHTML=s.empty?"<p class='small'>Koi request nahi</p>":s.docs.map(d=>{const x=d.data();
-   return `<div class="card">${esc(x.name)}<br>${esc(x.email)}<br><button onclick="setAdmin('${d.id}','approved')">Approve</button><button class="no" onclick="setAdmin('${d.id}','rejected')">Reject</button></div>`}).join("");
+  return `<div class="card"><b id="t_${d.id}">${esc(x.text)}</b><p class="small">Jawab niche likha hai, zaroorat ho to badlein</p><textarea id="a_${d.id}">${esc(x.answer||x.aiDraft)}</textarea><br><button onclick="review('${d.id}','approved')">Approve</button><button class="no" onclick="review('${d.id}','rejected')">Reject</button><button class="grey" onclick="ai('${d.id}')">AI se dobara likhwao</button></div>`}).join("");s.docs.forEach(d=>{const x=d.data();if(!x.answer&&!x.aiDraft&&!asked.has(d.id)){asked.add(d.id);ai(d.id);}});
  }));
  unsubs.push(onSnapshot(query(collection(db,"questions"),where("status","==","pending")),s=>{
   document.getElementById("q").innerHTML=s.empty?"<p class='small'>Koi pending sawal nahi</p>":s.docs.map(d=>{const x=d.data();
