@@ -126,7 +126,10 @@ window.review=async(id,status)=>{
  if(status==="approved"){
   try{
    const token=await auth.currentUser.getIdToken();
-   fetch(WORKER,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({token,action:"push",qid:id})}).catch(()=>{});
+   const pr=await fetch(WORKER,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({token,action:"push",qid:id})});
+   const pj=await pr.json();
+   if(!pj.ok)alert("Push nahi gaya: "+(pj.error||"pata nahi"));
+  }catch(e){alert("Push error: "+e.message);
   }catch(e){}
  }
 };
