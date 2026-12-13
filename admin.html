@@ -8,23 +8,26 @@
 :root{--card:#0e1a45;--line:#2a4bb0;--blue:#1a6bff;--text:#eaf0ff;--sub:#93a3d1}
 *{box-sizing:border-box}
 body{margin:0;min-height:100vh;font-family:system-ui,sans-serif;color:var(--text);background:linear-gradient(180deg,#050a1f 0%,#0a1a4a 55%,#050a1f 100%) fixed;padding:18px 16px 48px}
-.head{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px}
+.head{display:flex;justify-content:space-between;align-items:center;margin-bottom:24px}
 .t{font-size:30px;font-weight:800;font-style:italic;line-height:1.1}
 .t span{color:var(--blue)}
 .sub{color:var(--sub);font-size:14px;margin-top:4px}
-.av{width:58px;height:58px;border-radius:50%;border:3px solid #f5b800;background:#0a1a4a;padding:0;margin:0;overflow:hidden;color:var(--text);font-size:22px;font-weight:700;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.av{width:40px;height:40px;border-radius:50%;border:2px solid #f5b800;background:#0a1a4a;padding:0;margin:0;overflow:hidden;color:var(--text);font-size:16px;font-weight:700;display:flex;align-items:center;justify-content:center;cursor:pointer}
 .av img{width:100%;height:100%;object-fit:cover}
-h2{font-size:19px;margin:22px 0 8px}
 button{padding:10px 16px;margin:8px 8px 0 0;border:0;border-radius:14px;background:#2e7d32;color:#fff;font-size:15px}
 button.no{background:#b71c1c}
 button.grey{background:#3a4468}
 button.blue{background:var(--blue)}
-.card{background:var(--card);border:1.5px solid var(--line);border-radius:22px;padding:14px;margin:12px 0}
-.q{display:inline-block;max-width:92%;background:var(--blue);color:#fff;padding:11px 16px;border-radius:20px;font-size:16px;font-weight:600;margin-bottom:6px}
-textarea{width:100%;min-height:150px;background:#07102e;color:var(--text);border:1.5px solid var(--line);border-radius:16px;padding:12px;font-size:15px;line-height:1.55;font-family:inherit}
-.small{color:var(--sub);font-size:13px;margin:6px 0}
+input{display:block;width:100%;max-width:340px;margin:10px auto;padding:13px 16px;border-radius:14px;border:1px solid var(--line);background:#07102e;color:var(--text);font-size:16px}
+.item{margin:0 0 30px}
+.qrow{display:flex;gap:12px;align-items:flex-start;margin-bottom:10px}
+.n{flex:none;width:28px;height:28px;border-radius:50%;background:var(--blue);color:#fff;font-size:14px;font-weight:700;display:flex;align-items:center;justify-content:center;margin-top:1px}
+.qt{font-size:17px;font-weight:600;line-height:1.5;padding-top:2px;word-break:break-word}
+.req{margin:0 0 20px}
+textarea{width:100%;min-height:150px;background:#07102e;color:var(--text);border:1px solid #1d2f70;border-radius:16px;padding:12px;font-size:15px;line-height:1.55;font-family:inherit}
+.small{color:var(--sub);font-size:13px;margin:4px 0}
 .center{text-align:center;margin-top:60px}
-.center .t{font-size:38px}
+.center .t{font-size:34px}
 #pm{display:none;position:fixed;inset:0;background:rgba(0,0,0,.6);align-items:center;justify-content:center;padding:24px;z-index:9}
 #pm .box{background:var(--card);border:1.5px solid var(--line);border-radius:26px;padding:24px;width:100%;max-width:340px;text-align:center}
 #pm img,#pm .ph{width:96px;height:96px;border-radius:50%;border:3px solid #f5b800;object-fit:cover;margin:0 auto 12px;display:flex;align-items:center;justify-content:center;font-size:36px;font-weight:700;background:#0a1a4a}
@@ -34,7 +37,7 @@ textarea{width:100%;min-height:150px;background:#07102e;color:var(--text);border
 </head>
 <body>
 <div class="head">
- <div><div class="t">Namaz Padho <span>Admin</span></div><div class="sub">Admin Panel</div></div>
+ <div class="t">Namaz Padho <span>Admin</span></div>
  <div id="av"></div>
 </div>
 <div id="app">Loading...</div>
@@ -51,16 +54,54 @@ const app=initializeApp({
 });
 const OWNER="hafizqarizeeshanrazanoori@gmail.com";
 const WORKER="https://namazaii.hafizqarizeeshanrazanoori.workers.dev";
+const BUSY="AI jawab likh raha hai...";
 const auth=getAuth(app),db=getFirestore(app),$=document.getElementById("app");
 const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 let unsubs=[];
+let myName=null;
 const asked=new Set();
+
+const fullName=()=>((myName&&myName.first||"")+" "+(myName&&myName.last||"")).trim();
+
+async function loadName(u){
+ let n=null;
+ try{
+  const s=await getDoc(doc(db,"admins",u.uid));
+  if(s.exists()&&s.data().first)n={first:s.data().first,last:s.data().last||""};
+ }catch(e){}
+ if(!n){
+  try{
+   const j=JSON.parse(localStorage.getItem("nm_"+u.uid)||"null");
+   if(j&&j.first)n=j;
+  }catch(e){}
+ }
+ return n;
+}
+
+function showNameForm(u){
+ const parts=(myName?[myName.first,myName.last]:(u.displayName||"").split(" "));
+ const f=esc(parts[0]||""),l=esc(parts.slice(1).join(" ")||"");
+ $.innerHTML=`<div class="center"><div class="nm" style="font-size:24px">Aapka naam</div><p class="sub">Jawab ke neeche ye naam dikhega</p><input id="fn" placeholder="Pehla naam" value="${f}"><input id="ln" placeholder="Doosra naam" value="${l}"><button class="blue" onclick="saveNm()">Aage badhein</button></div>`;
+}
+
+window.saveNm=()=>{
+ const u=auth.currentUser;if(!u)return;
+ const first=document.getElementById("fn").value.trim();
+ const last=document.getElementById("ln").value.trim();
+ if(!first){alert("Pehla naam likhein");return;}
+ myName={first,last};
+ try{localStorage.setItem("nm_"+u.uid,JSON.stringify(myName));}catch(e){}
+ setDoc(doc(db,"admins",u.uid),{first,last,name:(first+" "+last).trim()},{merge:true}).catch(()=>{});
+ start(u);
+};
+
+window.editName=()=>{closeProfile();if(auth.currentUser)showNameForm(auth.currentUser);};
 
 window.ai=async(id)=>{
  const el=()=>document.getElementById("a_"+id);
  const q=document.getElementById("t_"+id).textContent;
  const old=el().value;
- el().value="AI jawab likh raha hai...";el().disabled=true;
+ el().value=BUSY;el().disabled=true;
  try{
   const token=await auth.currentUser.getIdToken();
   const r=await fetch(WORKER,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({token,question:q})});
@@ -75,17 +116,27 @@ window.ai=async(id)=>{
 window.login=()=>signInWithPopup(auth,new GoogleAuthProvider()).catch(e=>alert(e.message));
 window.logout=()=>{closeProfile();signOut(auth);};
 window.setAdmin=(id,status)=>updateDoc(doc(db,"admins",id),{status});
-window.review=(id,status)=>{
+
+window.review=async(id,status)=>{
  const a=document.getElementById("a_"+id).value.trim();
  if(status==="approved"&&!a){alert("Pehle jawab likhein");return;}
- updateDoc(doc(db,"questions",id),{status,answer:a,reviewedBy:auth.currentUser.email,reviewedAt:serverTimestamp()});
+ try{
+  await updateDoc(doc(db,"questions",id),{status,answer:a,reviewedBy:auth.currentUser.email,reviewerName:fullName(),reviewedAt:serverTimestamp()});
+ }catch(e){alert("Save nahi hua: "+e.message);return;}
+ if(status==="approved"){
+  try{
+   const token=await auth.currentUser.getIdToken();
+   fetch(WORKER,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({token,action:"push",qid:id})}).catch(()=>{});
+  }catch(e){}
+ }
 };
+
 window.closeProfile=()=>{document.getElementById("pm").style.display="none";};
 window.showProfile=()=>{
  const u=auth.currentUser;if(!u)return;
- const nm=esc(u.displayName||"Admin");
+ const nm=esc(fullName()||u.displayName||"Admin");
  const pic=u.photoURL?`<img src="${esc(u.photoURL)}" referrerpolicy="no-referrer" style="display:block">`:`<div class="ph">${esc((u.displayName||u.email||"A")[0].toUpperCase())}</div>`;
- document.getElementById("pbox").innerHTML=pic+`<div class="nm">${nm}</div><div class="idl">ID: ${esc(u.email)}</div><button class="grey" onclick="logout()">Logout</button><button class="blue" onclick="closeProfile()">Band karein</button>`;
+ document.getElementById("pbox").innerHTML=pic+`<div class="nm">${nm}</div><div class="idl">ID: ${esc(u.email)}</div><button class="grey" onclick="editName()">Naam badlein</button><button class="grey" onclick="logout()">Logout</button><button class="blue" onclick="closeProfile()">Band karein</button>`;
  document.getElementById("pm").style.display="flex";
 };
 function setAvatar(u){
@@ -95,11 +146,13 @@ function setAvatar(u){
  av.innerHTML=`<button class="av" onclick="showProfile()">${inner}</button>`;
 }
 
-onAuthStateChanged(auth,async u=>{
+const ms=d=>{const t=d.data().createdAt;return t&&t.toMillis?t.toMillis():Number.MAX_SAFE_INTEGER;};
+
+async function start(u){
  unsubs.forEach(f=>f());unsubs=[];
  setAvatar(u);
- if(!u){$.innerHTML='<div class="center"><p class="sub">Admin panel mein dakhil hone ke liye login karein</p><button class="blue" onclick="login()">Google se login karein</button></div>';return;}
- const isOwner=u.email===OWNER;
+ if(!u){$.innerHTML='<div class="center"><div class="sub" style="margin-bottom:12px">Admin panel mein dakhil hone ke liye login karein</div><button class="blue" onclick="login()">Google se login karein</button></div>';return;}
+ const isOwner=(u.email||"").toLowerCase()===OWNER;
  let status="approved";
  if(!isOwner){
   const ref=doc(db,"admins",u.uid),s=await getDoc(ref);
@@ -113,17 +166,27 @@ onAuthStateChanged(auth,async u=>{
   $.innerHTML=status==="rejected"?"<p>Aapki request reject ho gayi hai.</p>":"<p>Approval ka intezaar hai. Owner approve karein, phir page refresh karein.</p>";
   return;
  }
- $.innerHTML=(isOwner?'<h2>Admin requests</h2><div id="adm"></div>':'')+'<h2>Pending sawal</h2><div id="q"></div>';
+ myName=await loadName(u);
+ if(!myName){showNameForm(u);return;}
+ $.innerHTML=(isOwner?'<div id="adm"></div>':'')+'<div id="q"></div>';
  if(isOwner) unsubs.push(onSnapshot(query(collection(db,"admins"),where("status","==","pending")),s=>{
-  document.getElementById("adm").innerHTML=s.empty?"<p class='small'>Koi request nahi</p>":s.docs.map(d=>{const x=d.data();
-   return `<div class="card"><b>${esc(x.name)}</b><div class="small">${esc(x.email)}</div><button onclick="setAdmin('${d.id}','approved')">Approve</button><button class="no" onclick="setAdmin('${d.id}','rejected')">Reject</button></div>`}).join("");
+  const el=document.getElementById("adm");if(!el)return;
+  el.innerHTML=s.docs.map(d=>{const x=d.data();
+   return `<div class="req"><b>${esc(x.name)}</b><div class="small">${esc(x.email)}</div><button onclick="setAdmin('${d.id}','approved')">Approve</button><button class="no" onclick="setAdmin('${d.id}','rejected')">Reject</button></div>`}).join("");
  }));
  unsubs.push(onSnapshot(query(collection(db,"questions"),where("status","==","pending")),s=>{
-  document.getElementById("q").innerHTML=s.empty?"<p class='small'>Koi pending sawal nahi</p>":s.docs.map(d=>{const x=d.data();
-   return `<div class="card"><div class="q" id="t_${d.id}">${esc(x.text)}</div><p class="small">Jawab niche likha hai, zaroorat ho to badlein</p><textarea id="a_${d.id}">${esc(x.answer||x.aiDraft)}</textarea><br><button onclick="review('${d.id}','approved')">Approve</button><button class="no" onclick="review('${d.id}','rejected')">Reject</button><button class="blue" onclick="ai('${d.id}')">AI se dobara likhwao</button></div>`}).join("");
-  s.docs.forEach(d=>{const x=d.data();if(!x.answer&&!x.aiDraft&&!asked.has(d.id)){asked.add(d.id);ai(d.id);}});
+  const box=document.getElementById("q");if(!box)return;
+  const keep={};
+  box.querySelectorAll("textarea").forEach(t=>{if(t.value&&t.value!==BUSY)keep[t.id]=t.value;});
+  const ds=s.docs.slice().sort((a,b)=>ms(a)-ms(b));
+  box.innerHTML=ds.map((d,i)=>{const x=d.data();
+   return `<div class="item"><div class="qrow"><span class="n">${i+1}</span><div class="qt" id="t_${d.id}">${esc(x.text)}</div></div><textarea id="a_${d.id}">${esc(x.answer||x.aiDraft)}</textarea><br><button onclick="review('${d.id}','approved')">Approve</button><button class="no" onclick="review('${d.id}','rejected')">Reject</button><button class="blue" onclick="ai('${d.id}')">AI se dobara likhwao</button></div>`}).join("");
+  Object.keys(keep).forEach(k=>{const e=document.getElementById(k);if(e)e.value=keep[k];});
+  ds.forEach(d=>{const x=d.data();if(!x.answer&&!x.aiDraft&&!asked.has(d.id)){asked.add(d.id);ai(d.id);}});
  }));
-});
+}
+
+onAuthStateChanged(auth,u=>{start(u);});
 </script>
 </body>
 </html>
