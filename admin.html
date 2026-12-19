@@ -18,6 +18,7 @@ button{padding:10px 16px;margin:8px 8px 0 0;border:0;border-radius:14px;backgrou
 button.no{background:#b71c1c}
 button.grey{background:#3a4468}
 button.blue{background:var(--blue)}
+button.ic{background:transparent;margin:4px 6px 0 0;padding:6px 10px;font-size:22px;border-radius:50%;color:var(--text)}
 input{display:block;width:100%;max-width:340px;margin:10px auto;padding:13px 16px;border-radius:14px;border:1px solid var(--line);background:#07102e;color:var(--text);font-size:16px}
 .item{margin:0 0 34px}
 .qrow{display:flex;gap:12px;align-items:flex-start;margin-bottom:12px}
@@ -26,10 +27,11 @@ input{display:block;width:100%;max-width:340px;margin:10px auto;padding:13px 16p
 .lg{display:inline-block;margin-right:8px;padding:1px 9px;border-radius:10px;background:#1d2f70;color:var(--sub);font-size:12px;font-weight:600}
 .req{margin:0 0 20px}
 textarea.ans{display:block;width:100%;min-height:60px;background:transparent;color:var(--text);border:0;outline:0;padding:0;font-size:17px;line-height:1.9;font-family:inherit;resize:none;overflow:hidden}
-input.hint{max-width:none;margin:14px 0 0;padding:6px 0;border:0;border-bottom:1px solid #1d2f70;border-radius:0;background:transparent;font-size:15px}
+input.hint{max-width:none;margin:10px 0 0;padding:6px 0;border:0;border-bottom:1px solid #1d2f70;border-radius:0;background:transparent;font-size:15px}
 .small{color:var(--sub);font-size:13px;margin:4px 0}
 .center{text-align:center;margin-top:60px}
 .center .t{font-size:34px}
+#toast{display:none;position:fixed;left:50%;bottom:36px;transform:translateX(-50%);background:#1d2f70;color:#fff;padding:10px 20px;border-radius:20px;font-size:14px;z-index:20}
 #pm{display:none;position:fixed;inset:0;background:rgba(0,0,0,.6);align-items:center;justify-content:center;padding:24px;z-index:9}
 #pm .box{background:var(--card);border:1.5px solid var(--line);border-radius:26px;padding:24px;width:100%;max-width:340px;text-align:center}
 #pm img,#pm .ph{width:96px;height:96px;border-radius:50%;border:3px solid #f5b800;object-fit:cover;margin:0 auto 12px;display:flex;align-items:center;justify-content:center;font-size:36px;font-weight:700;background:#0a1a4a}
@@ -43,6 +45,7 @@ input.hint{max-width:none;margin:14px 0 0;padding:6px 0;border:0;border-bottom:1
  <div id="av"></div>
 </div>
 <div id="app">Loading...</div>
+<div id="toast"></div>
 <div id="pm" onclick="if(event.target===this)closeProfile()"><div class="box" id="pbox"></div></div>
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
@@ -60,15 +63,72 @@ const BUSY="AI jawab likh raha hai...";
 const auth=getAuth(app),db=getFirestore(app),$=document.getElementById("app");
 const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const clean=s=>String(s??"").replace(/\*+/g,"").replace(/^\s*>+\s?/gm,"").replace(/^\s*-{3,}\s*$/gm,"").replace(/^#{1,6}\s*/gm,"").replace(/\n{3,}/g,"\n\n").trim();
-const LANGS={urdu:"Urdu",hindi:"Hindi",english:"English",ur:"Urdu",hi:"Hindi",en:"English"};
+const LANGS={urdu:"Urdu",hindi:"Hindi",roman:"Roman",english:"English",ur:"Urdu",hi:"Hindi",en:"English"};
 const langName=l=>LANGS[String(l||"").toLowerCase()]||"";
 let unsubs=[];
 let myName=null;
+let speakingId=null;
 const asked=new Set();
 
 const fullName=()=>((myName&&myName.first||"")+" "+(myName&&myName.last||"")).trim();
 
 window.grow=e=>{e.style.height="auto";e.style.height=e.scrollHeight+"px";};
+
+function toast(m){
+ const t=document.getElementById("toast");
+ t.textContent=m;t.style.display="block";
+ clearTimeout(window._tt);
+ window._tt=setTimeout(()=>{t.style.display="none";},1600);
+}
+
+window.copyAns=async(id)=>{
+ const el=document.getElementById("a_"+id);
+ const t=clean(el.value);
+ if(!t||t===BUSY)return;
+ try{
+  await navigator.clipboard.writeText(t);
+ }catch(e){
+  el.select();
+  try{document.execCommand("copy");}catch(e2){}
+ }
+ toast("Copy ho gaya");
+};
+
+function pickLang(t){
+ const u=(t.match(/[\u0600-\u06FF\u0750-\u077F]/g)||[]).length;
+ const h=(t.match(/[\u0900-\u097F]/g)||[]).length;
+ const e=(t.match(/[A-Za-z]/g)||[]).length;
+ if(u>0&&u>=h&&u>=e)return "ur-PK";
+ if(h>0&&h>=e)return "hi-IN";
+ return "en-IN";
+}
+
+window.speakAns=(id)=>{
+ const synth=window.speechSynthesis;
+ if(!synth){alert("Is browser mein awaaz nahi hai");return;}
+ const btn=document.getElementById("s_"+id);
+ if(speakingId===id){
+  synth.cancel();speakingId=null;
+  if(btn)btn.textContent="🔊";
+  return;
+ }
+ const t=clean(document.getElementById("a_"+id).value);
+ if(!t||t===BUSY)return;
+ synth.cancel();
+ const u=new SpeechSynthesisUtterance(t);
+ u.lang=pickLang(t);
+ const done=()=>{
+  if(speakingId===id){
+   speakingId=null;
+   const b=document.getElementById("s_"+id);
+   if(b)b.textContent="🔊";
+  }
+ };
+ u.onend=done;u.onerror=done;
+ speakingId=id;
+ if(btn)btn.textContent="⏹";
+ synth.speak(u);
+};
 
 async function loadName(u){
  let n=null;
@@ -107,7 +167,7 @@ window.editName=()=>{closeProfile();if(auth.currentUser)showNameForm(auth.curren
 window.ai=async(id)=>{
  const el=()=>document.getElementById("a_"+id);
  const tq=document.getElementById("t_"+id);
- const q=tq.textContent;
+ const q=tq.dataset.q||tq.textContent;
  const lang=tq.dataset.lang||"";
  const hint=document.getElementById("h_"+id);
  const instruction=hint?hint.value.trim():"";
@@ -136,7 +196,7 @@ window.setAdmin=(id,status)=>updateDoc(doc(db,"admins",id),{status});
 
 window.review=async(id,status)=>{
  const a=clean(document.getElementById("a_"+id).value);
- if(status==="approved"&&!a){alert("Pehle jawab likhein");return;}
+ if(status==="approved"&&(!a||a===BUSY)){alert("Pehle jawab likhein");return;}
  try{
   await updateDoc(doc(db,"questions",id),{status,answer:a,reviewedBy:auth.currentUser.email,reviewerName:fullName(),reviewedAt:serverTimestamp()});
  }catch(e){alert("Save nahi hua: "+e.message);return;}
@@ -201,7 +261,7 @@ async function start(u){
   const ds=s.docs.slice().sort((a,b)=>ms(a)-ms(b));
   box.innerHTML=ds.map((d,i)=>{const x=d.data();
    const ln=langName(x.lang);
-   return `<div class="item"><div class="qrow"><span class="n">${i+1}</span><div class="qt" dir="auto" id="t_${d.id}" data-lang="${esc(x.lang||"")}">${ln?`<span class="lg">${ln}</span>`:""}${esc(x.text)}</div></div><textarea class="ans" dir="auto" id="a_${d.id}" oninput="grow(this)">${esc(clean(x.answer||x.aiDraft))}</textarea><input class="hint" id="h_${d.id}" dir="auto" placeholder="AI ko hidayat (zaroori nahi)"><button onclick="review('${d.id}','approved')">Approve</button><button class="no" onclick="review('${d.id}','rejected')">Reject</button><button class="blue" onclick="ai('${d.id}')">AI se dobara likhwao</button></div>`}).join("");
+   return `<div class="item"><div class="qrow"><span class="n">${i+1}</span><div class="qt" dir="auto" id="t_${d.id}" data-lang="${esc(x.lang||"")}" data-q="${esc(x.text)}">${ln?`<span class="lg">${ln}</span>`:""}${esc(x.text)}</div></div><textarea class="ans" dir="auto" id="a_${d.id}" oninput="grow(this)">${esc(clean(x.answer||x.aiDraft))}</textarea><div class="tools"><button class="ic" onclick="copyAns('${d.id}')">📋</button><button class="ic" id="s_${d.id}" onclick="speakAns('${d.id}')">🔊</button></div><input class="hint" id="h_${d.id}" dir="auto" placeholder="AI ko hidayat (zaroori nahi)"><button onclick="review('${d.id}','approved')">Approve</button><button class="no" onclick="review('${d.id}','rejected')">Reject</button><button class="blue" onclick="ai('${d.id}')">AI se dobara likhwao</button></div>`}).join("");
   Object.keys(keep).forEach(k=>{const e=document.getElementById(k);if(e)e.value=keep[k];});
   Object.keys(keepH).forEach(k=>{const e=document.getElementById(k);if(e)e.value=keepH[k];});
   box.querySelectorAll("textarea").forEach(grow);
